@@ -155,15 +155,26 @@ footer{margin-top:auto;padding-top:14px;font-size:11px;color:var(--tx2);opacity:
   <button id="relink">🔗 Переподключить BLE</button>
 </div>
 
-<footer id="ft">tion-3s.local · UI v1.11</footer>
+<footer id="ft">tion-3s.local · UI v1.12</footer>
 <script>
 const MIN=0,MAX=30,ARC=396;
-let st={mode:null,tset:null,tnow:null,fan:null,intake:null,boost:false,sound:false,alive:true};
+let st={mode:null,tset:null,tnow:null,fan:null,intake:null,boost:false,sound:false,alive:true,problem:false};
 let pending=null;let pollTimer=null;
 const $=id=>document.getElementById(id);
 
 function draw(){
   $('spin').style.display=pending?'block':'none';
+  // Связи с бризером нет — показываем прочерки, а не последние полученные
+  // значения: плата держит их в кэше, и они выглядят как «живые».
+  if(!st.alive){
+    $('tset').textContent='--';
+    $('tnow').textContent='--';
+    $('tout').textContent='--';
+    $('pwr').textContent='--';
+    $('arc').style.strokeDashoffset=ARC;
+    $('conn').classList.add('off');
+    return;
+  }
   if(st.tset!=null){
     $('tset').textContent=Math.round(st.tset);
     const p=Math.max(0,Math.min(1,(st.tset-MIN)/(MAX-MIN)));
@@ -221,6 +232,12 @@ async function poll(){
       st.fan=fv==null?null:+fv;
       st.alive=c.state!=='UNAVAILABLE'&&c.state!=='NA'&&c.target_temperature!=='nan';
     }
+    // Честный признак живости линка: binary_sensor «State Problem» поднимается,
+    // когда бризер не ответил за state_timeout (30 с). Климат при этом продолжает
+    // отдавать последние значения — по нему «обрыв» не видно.
+    const pr=await get('/binary_sensor/State Problem');
+    if(pr)st.problem=(pr.value===true||pr.state==='ON');
+    if(st.problem)st.alive=false;
     const sel=await get('/select/Air Intake');
     if(sel){const iv=conf('intake',sel.value);if(iv)st.intake=iv;}
     const o=await get('/sensor/Outdoor Temperature');

@@ -1,11 +1,17 @@
 # Tion 3S — ESPHome-мост с локальной панелью управления
 
+**Русский** · [English](README.en.md)
+
 Прошивка ESP32, которая превращает бризер **Tion 3S** в полноценное устройство
 Home Assistant и отдаёт локальную веб-панель управления прямо с платы —
 без облака Tion, без приложения на телефоне и без интернета.
 
 *ESP32 bridges a Tion 3S air breezer over BLE into Home Assistant (ESPHome native
 API) and serves a self-contained control panel at `http://tion-3s.local/app`.*
+
+<p align="center">
+  <img src="docs/panel-dark.png" width="330" alt="Панель управления /app, тёмная тема">
+</p>
 
 ```
 Tion 3S  ──BLE(GATT)──►  ESP32-S3  ──Wi-Fi──►  Home Assistant
@@ -76,6 +82,12 @@ esphome upload --device 192.168.1.131 tion-3s-ble.yaml   # дальше — по
 - `ЗВУК КНОПОК` — пищалка;
 - `Связь с бризером → 🔗 Переподключить BLE`;
 - тема (`◐` в шапке): авто / светлая / тёмная.
+
+Индикатор связи честный: зелёная точка горит только когда бризер реально отвечает,
+а признак берётся не из климат-сущности (она продолжает отдавать последние
+значения после обрыва BLE), а из `binary_sensor` **State Problem**, который
+плата поднимает, если бризер молчит дольше `state_timeout` (30 с). Пока связи
+нет — точка красная, вместо чисел прочерки `--`.
 
 ### Как это устроено
 
