@@ -283,6 +283,14 @@ binary_sensor:
     id: tion_state_problem
     type: state
     name: State Problem
+  ## Флаг нагревателя — единственный ЧЕСТНЫЙ признак обогрева (27.11.2026).
+  ## Мощность бризер не измеряет: сенсор Power считается как паспортные 1450 Вт
+  ## ТЭНа + таблица вентилятора. Поэтому в панели и в отчётах показываем
+  ## «нагреватель ВКЛ/ВЫКЛ» фактом, а ватты — оценкой «~1.5 кВт».
+  - platform: tion
+    id: tion_heater
+    type: heater
+    name: Heater
   ## Filter warning state.
   - platform: tion
     id: tion_filter_worn_out

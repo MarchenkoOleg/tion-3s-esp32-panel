@@ -71,7 +71,8 @@ Open `http://tion-3s.local/app` (or the board's IP).
 
 What's on the page:
 
-- circular gauge: supply air temperature, outdoor air temperature, power draw;
+- circular gauge: supply air temperature, outdoor air temperature, **heater ON/OFF**
+  and power as an estimate (`~1.5 kW`);
 - `− / +` — target temperature;
 - `МОЩНОСТЬ` (fan) 1–6 — fan speed;
 - `РЕЖИМ` (mode) — Off / Heat / Fan only / Auto;
@@ -118,7 +119,8 @@ Besides the panel, every entity is also available in the stock ESPHome web UI
 | `climate.tion_3s_climate` | climate: mode, target temperature, fan speed |
 | `select.tion_3s_air_intake` | air intake: outdoor / indoor / mixed |
 | `sensor.tion_3s_outdoor_temperature` | outdoor air temperature |
-| `sensor.tion_3s_power` | power draw, kW |
+| `sensor.tion_3s_power` | power draw, kW — an **estimate, not a measurement** (see below) |
+| `binary_sensor.tion_3s_heater` | heater ON/OFF — the honest flag from the BLE packet |
 | `sensor.tion_3s_productivity` | airflow, m³/h |
 | `sensor.tion_3s_rssi` | BLE link RSSI to the breezer, dBm |
 | `sensor.tion_3s_wifi_signal` | board Wi-Fi RSSI, dBm |
@@ -167,6 +169,13 @@ good base for HA push alerts (mine uses a `command_line` sensor).
 
 ## Known limitations
 
+- **Power is not measured.** The breezer's BLE packet carries no wattage field at
+  all: `sensor.tion_3s_power` is computed as the datasheet 1450 W heater constant
+  (`TION_3S_HEATER_POWER`) plus a per-speed fan table (17/21/26/23/27/29 W), and
+  only while the device reports the heater relay on. For the heater the figure is
+  close to reality, for fan-only it is very rough. That is why the panel prints it
+  as an estimate (`~1.5 kW`) and shows the heating fact separately, via
+  `binary_sensor.tion_3s_heater`. Real watts require a metering smart plug.
 - ESPHome's upstream `platform: ble_rssi` does not work while the breezer is
   connected over GATT (it stops advertising), so RSSI is read from `ble_client`.
 - The panel is a single page with no authentication — it is meant for a trusted

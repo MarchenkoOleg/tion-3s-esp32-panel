@@ -46,6 +46,7 @@ h1{font-size:15px;font-weight:600;color:var(--tx2);letter-spacing:.4px;display:f
 .tval sup{font-size:22px;font-weight:300;color:var(--tx2)}
 .tcur{margin-top:6px;font-size:13px;color:var(--tx2)}
 .tcur b{color:var(--tx);font-weight:500}
+.tcur b.hot{color:#ff8a4c}
 .ctl{display:flex;gap:34px;margin:2px 0 10px}
 .ctl button{
   width:58px;height:58px;border-radius:50%;border:1px solid var(--line);
@@ -112,6 +113,7 @@ footer{margin-top:auto;padding-top:14px;font-size:11px;color:var(--tx2);opacity:
     <div class="tval"><span id="tset">--</span><sup>°</sup></div>
     <div class="tcur">на выходе <b id="tnow">--</b></div>
     <div class="tcur">на входе с улицы <b id="tout">--</b></div>
+    <div class="tcur">нагреватель <b id="heat">--</b></div>
     <div class="tcur">потребление <b id="pwr">--</b></div>
     <div class="spin" id="spin" style="display:none"></div>
   </div>
@@ -155,10 +157,10 @@ footer{margin-top:auto;padding-top:14px;font-size:11px;color:var(--tx2);opacity:
   <button id="relink">🔗 Переподключить BLE</button>
 </div>
 
-<footer id="ft">tion-3s.local · UI v1.12</footer>
+<footer id="ft">tion-3s.local · UI v1.13</footer>
 <script>
 const MIN=0,MAX=30,ARC=396;
-let st={mode:null,tset:null,tnow:null,fan:null,intake:null,boost:false,sound:false,alive:true,problem:false};
+let st={mode:null,tset:null,tnow:null,fan:null,intake:null,boost:false,sound:false,alive:true,problem:false,heat:null};
 let pending=null;let pollTimer=null;
 const $=id=>document.getElementById(id);
 
@@ -171,6 +173,8 @@ function draw(){
     $('tnow').textContent='--';
     $('tout').textContent='--';
     $('pwr').textContent='--';
+    $('heat').textContent='--';
+    $('heat').classList.remove('hot');
     $('arc').style.strokeDashoffset=ARC;
     $('conn').classList.add('off');
     return;
@@ -181,6 +185,10 @@ function draw(){
     $('arc').style.strokeDashoffset=ARC*(1-p*0.75);
   }
   if(st.tnow!=null)$('tnow').textContent=Math.round(st.tnow)+'°';
+  // Нагреватель показываем фактом (флаг с бризера), а ватты — оценкой:
+  // мощность не измеряется, ТЭН считается паспортными 1450 Вт + таблица вентилятора.
+  $('heat').textContent=st.heat==null?'--':(st.heat?'ВКЛ':'ВЫКЛ');
+  $('heat').classList.toggle('hot',st.heat===true);
   document.querySelectorAll('#fans button').forEach(b=>{
     b.classList.toggle('on',+b.dataset.f===st.fan);
     b.classList.toggle('wait',!!(pending&&pending.field==='fan_mode'&&+b.dataset.f===+pending.value));
@@ -243,7 +251,11 @@ async function poll(){
     const o=await get('/sensor/Outdoor Temperature');
     if(o&&o.value!=null)$('tout').textContent=Math.round(o.value)+'°';
     const pw=await get('/sensor/Power');
-    if(pw&&pw.value!=null)$('pwr').textContent=Math.round(pw.value*1000)+' Вт';
+    if(pw&&pw.value!=null){const w=pw.value*1000;
+      // Мощность — расчётная (1450 Вт ТЭН + таблица вентилятора), поэтому «~».
+      $('pwr').textContent=w>=950?'~'+(w/1000).toFixed(1)+' кВт':'~'+Math.round(w)+' Вт';}
+    const ht=await get('/binary_sensor/Heater');
+    st.heat=ht?(ht.value===true||ht.state==='ON'):null;
     const bs=await get('/switch/Boost');
     if(bs)st.boost=conf('boost',bs.state==='ON');
     const sn=await get('/switch/Buzzer');
