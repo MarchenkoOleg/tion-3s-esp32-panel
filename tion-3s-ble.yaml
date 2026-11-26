@@ -1,0 +1,347 @@
+substitutions:
+  ## Tion mac address. Найден BLE-сканером: 'Tion Breezer 3S'
+  tion_mac_address: D2:F6:5A:39:FF:96
+  ## Name of the node. Don't use underscores!
+  node_name: tion-3s
+  ## Name for the main entity and prefix for all others.
+  friendly_name: $node_name
+
+  ## WiFi settings.
+  wifi_ssid: !secret wifi_ssid
+  wifi_password: !secret wifi_password
+  ## WiFi Access Point password.
+  ## Пароль точки доступа ESP (вынесен в secrets.yaml 27.11.2026)
+  wifi_ap_password: !secret wifi_ap_password
+
+  ## BLE fix (issue #64): MITM больше не запрашивается при сопряжении.
+  ## Берем ветку next + master-компоненты с обновлением при каждой сборке.
+  project_source: github://dentra/esphome-tion@next
+  project_source_refresh: 0s
+  vport_version: master
+  vport_source_refresh: 0s
+
+packages:
+  tion:
+    url: https://github.com/dentra/esphome-tion
+    ref: v2026.10.1 # cant use substitutions here
+    files:
+      ## You can enable or disable some of the features listed below.
+      ## The disabled feature starts with # symbol.
+      ## The indentation before uncommented package is very important!
+      ## Please note that order of packages also is very important!
+
+      ## Additional WiFi signal sensor.
+      - packages/common/wifi_signal.yaml
+      ## Additional BLE RSSI sensor.
+      ## ОТКЛЮЧЕНО 12.11.2026: пакет использует platform: ble_rssi (пассивный скан
+      ## рекламных пакетов), а бризер уже подключён по GATT и рекламу не шлёт —
+      ## датчик RSSI всегда был unknown/nan. Свой сенсор ниже (ble_client type: rssi).
+      # - packages/common/rssi_signal.yaml
+      ## Additional Uptime sensor.
+      - packages/common/uptime.yaml
+      ## Additional Restart button.
+      - packages/common/restart.yaml
+      ## Internal ESP32 temperature sensor.
+      - packages/common/esp32_temperature.yaml
+      ## Web server support.
+      - packages/common/web_server.yaml
+      ## Additional virtual energy sensor.
+      ## !!! Be sure to uncomment mqtt.yaml if you use it with MQTT.
+      # - packages/tion/energy.yaml
+      ## Antifreeze protection. Automatically turns on the heater at a temperature of 0°C and below.
+      - packages/tion/enable_antifreeze.yaml
+      ## Common configuration settings. Do not comment or move or remove!
+      - packages/base.yaml
+      ## Base platform support package:
+      ##   esp32_ble.yaml    - ESP32
+      ##   esp32_s3_ble.yaml - ESP32-S3
+      ##   esp32_c3_ble.yaml - ESP32-C3
+      ##   esp32_c6_ble.yaml - ESP32-C6
+      - packages/esp32_s3_ble.yaml
+      ## Enable automatic fan speed management with CO2 sensor.
+      # - packages/tion/auto_co2.yaml
+      ## Enable additional entities to auto_co2 configuration.
+      # - packages/tion/auto_co2_config.yaml
+      ## Persistent connection runtime control switch.
+      # - packages/tion/persistent.yaml
+      ## Additional connect switch useful for debugging.
+      # - packages/common/ble_connect.yaml
+      ## Uncomment to use MQTT.
+      # - packages/mqtt.yaml
+      ## Uncomment to use it with SprutHub. Must be right after mqtt.yaml.
+      # - packages/spruthub.yaml
+      ## Lilygo T-Dongle S3 support package.
+      # - packages/board/lilygo.yaml
+      ## XIAO SEEED ESP32-C6 support package.
+      # - packages/board/seeed_c6.yaml
+      ## Additional debug information.
+      # - packages/debug.yaml
+      ## Tion type package. Do not comment or move or remove!
+      - packages/tion/3s.yaml
+
+## Uncomment to enable MQTT connection and remove api section.
+## Do not forget to uncomment mqtt.yaml or if you plan to use SprutHub spruthub.yaml package above.
+# mqtt:
+#    broker: !secret mqtt_broker
+#    port: !secret mqtt_port
+#   username: !secret mqtt_username
+#   password: !secret mqtt_password
+
+## Диагностика BLE (07.11): VERBOSE только по тегам tion/vport, остальное INFO —
+## поток логов ESP пишет демон esp-monitor.py (~/ha-config/logs/esp_raw_*.log).
+## Глобальный уровень обязан быть не ниже самого подробного тега (ограничение ESPHome).
+logger:
+  level: VERBOSE
+  logs:
+    tion: VERBOSE
+    vport: VERBOSE
+    esp32_ble: DEBUG
+    esp32_ble_tracker: DEBUG
+    component: INFO
+    esp-idf: INFO
+    api: INFO
+    api.connection: INFO
+    wifi: INFO
+    wifi_esp32: INFO
+    sensor: INFO
+    climate: INFO
+    mdns: INFO
+    sntp: INFO
+    ota: INFO
+    switch: INFO
+    button: INFO
+    select: INFO
+    number: INFO
+    text_sensor: INFO
+    binary_sensor: INFO
+    web_server: INFO
+
+## Enable Home Assistant API connection.
+## It is strongly recommended to remove if you use MQTT!!!
+api:
+  encryption:
+    key: !secret api_key
+  ## Uncomment next line if you do not use Home Assistant.
+  reboot_timeout: 0s
+
+## WiFi access point configuration.
+wifi:
+  ## Comment next 2 lines to enable manual WiFi configuration via access point.
+  ssid: $wifi_ssid
+  password: $wifi_password
+  ## Comment next 2 lines to set access point without password.
+  ap:
+    password: $wifi_ap_password
+  ## To completely remove access point remove previous two lines and uncomment next one.
+  #ap: !remove
+
+## BLE RSSI живого соединения с бризером (добавлено 12.11.2026).
+## Штатный пакет rssi_signal.yaml молчал: он сканирует рекламные пакеты, а бризер
+## подключён по GATT и рекламу не шлёт. ble_client берёт RSSI самого линка.
+## id оставлен прежним (tion_ble_rssi), чтобы в HA не появилась вторая сущность.
+
+## Virtual port configuration.
+vport:
+  - platform: tion_3s_ble
+    id: tion_ble_vport
+    ble_client_id: tion_ble_client
+    ## Режим постоянного соединения управляется переключателем Persistent ниже
+    ## (RESTORE_DEFAULT_ON — включено при каждой загрузке; выключение из HA/веба
+    ## освобождает BLE для приложения Tion на телефоне).
+    ## Optional, Allow to disable other BLE device scanning when breezer is already connected. Default: false.
+    # disable_scan: False
+    ## Optional, Send a pair command after every connect (experimental feature)
+    # experimental_always_pair: False
+    ## Optional, Interval between sending commands. Set to 0ms to send one command per loop.
+    # command_interval: 100ms
+    ## Optional, Command queue size. Default: 10.
+    # command_queue_size: 16
+    ## Optional, BLE connection waiting time. Default: 3s.
+    connection_timeout: 5s
+
+## Main climate component configuration.
+## See detailed description and additional parameters at CONFIGURATION.md
+tion:
+  type: 3s
+  id: tion_api
+  ## Optional, use vport_id with multiple breezers.
+  vport_id: tion_ble_vport
+  ## Optional, How often query device state. Default: 60s.
+  update_interval: 60s
+  ## Optional, Timeout to combine update operations. Default: 200ms.
+  batch_timeout: 200ms
+  ## Optional, Timeout to enable state problem sensor. Must be less than update_interval. Default: 3s.
+  state_timeout: 30s
+  ## Optional, Updates sensor values on any state response or only if they have been changed. Default: false.
+  ## ВАЖНО (07.11): True — значения публикуются при каждом опросе (раз в update_interval),
+  ## поэтому last_updated в HA становится heartbeat'ом BLE-связи. Иначе стабильные
+  ## показания (21 Вт, улица 7°) дают «тишину» 30-40 мин, и отличить норму от
+  ## замершего линка невозможно (правило E крона ложно рестартило ESP).
+  force_update: True
+  ## Optional, Periodically saves current state and restores it of power loss. Default: false.
+  restore_state: False
+
+## Main control entity.
+climate:
+  - platform: tion
+    id: tion_climate
+    name: Climate
+    ## Add HEAT_COOL mode to support turn_on without touching current heater mode.
+    enable_heat_cool: True
+    ## Add addition "Automatic" fan mode. Affected only if auto is enabled.
+    enable_fan_auto: True
+
+sensor:
+  ## Temperature of air before heater, °C (celsius).
+  - platform: tion
+    id: tion_outdoor_temperature
+    type: outdoor_temperature
+    name: Outdoor Temperature
+  ## Текущая потребляемая мощность бризера, Вт (нагреватель + вентилятор)
+  - platform: tion
+    id: tion_power
+    type: power
+    name: Power
+  ## Current productivity, m³/h (cubic meters per hour).
+  - platform: tion
+    id: tion_productivity
+    type: productivity
+    name: Productivity
+  ## Filter time left counter.
+  - platform: tion
+    id: tion_filter_time_left_days
+    type: filter_time_left_days
+    name: Filter Time Left
+  ## Boost time left sensor.
+  - platform: tion
+    id: tion_boost_time_left
+    type: boost_time_left
+    name: Boost Time Left
+  ## BLE RSSI живого соединения с бризером (12.11.2026): штатный пакет
+  ## rssi_signal.yaml молчал — он сканирует рекламные пакеты, а бризер подключён
+  ## по GATT и рекламу не шлёт. ble_client отдаёт RSSI самого линка.
+  ## id прежний (tion_ble_rssi), чтобы в HA не появилась вторая сущность.
+  - platform: ble_client
+    type: rssi
+    id: tion_ble_rssi
+    ble_client_id: tion_ble_client
+    name: RSSI
+    entity_category: diagnostic
+    filters:
+      - throttle_average: 60s
+
+switch:
+  ## Buzzer control switch.
+  - platform: tion
+    id: tion_buzzer
+    type: sound
+    name: Buzzer
+  ## Boost/Turbo switch.
+  - platform: tion
+    id: tion_boost
+    type: boost
+    name: Boost
+  ## Постоянное BLE-соединение с бризером: ON — ESP держит канал за собой
+  ## (сопряжение не затирается телефоном), OFF — BLE освобождается для
+  ## приложения Tion на телефоне. Включено при каждой загрузке.
+  - platform: template
+    id: tion_persistent
+    name: Persistent
+    entity_category: config
+    restore_mode: RESTORE_DEFAULT_ON
+    lambda: return id(tion_ble_vport).is_persistent_connection();
+    turn_on_action:
+      - lambda: |-
+          id(tion_ble_client).set_enabled(false);
+          id(tion_ble_vport).set_persistent_connection(true);
+          id(tion_ble_client).set_enabled(true);
+    turn_off_action:
+      - lambda: |-
+          id(tion_ble_client).set_enabled(false);
+          id(tion_ble_vport).set_persistent_connection(false);
+          id(tion_ble_client).set_enabled(true);
+
+number:
+  ## Configure boost time.
+  - platform: tion
+    id: tion_boost_time
+    type: boost_time
+    name: Boost Time
+    initial_value: 20min
+    restore_value: True
+
+select:
+  ## Optional, Air Intake control.
+  - platform: tion
+    id: tion_air_intake
+    type: air_intake
+    name: Air Intake
+
+binary_sensor:
+  ## Informs about state receiving problem from the breezer.
+  - platform: tion
+    id: tion_state_problem
+    type: state
+    name: State Problem
+  ## Filter warning state.
+  - platform: tion
+    id: tion_filter_worn_out
+    type: filter
+    name: Filter Worn Out
+
+text_sensor:
+  ## Tion firmware version.
+  - platform: tion
+    id: tion_firmware_version
+    type: firmware_version
+    name: Version
+  ## Reports Tion's errors (EC) and warnings (WS).
+  ## Full error/warning description you can find in a log.
+  - platform: tion
+    id: tion_errors
+    type: errors
+    name: Errors
+
+button:
+  ## Reset filter button.
+  - platform: tion
+    id: tion_reset_filter
+    type: reset_filter
+    name: Reset Filter
+    ## Reset filter confirmation. When off then reset_filter will not work.
+    ## Has no effect if spruthub.yaml if enabled and can be removed in this case.
+    confirm:
+      name: Reset Filter Confirm
+  - platform: template
+    id: tion_pair
+    name: Pair
+    icon: mdi:bluetooth-connect
+    on_press:
+      lambda: id(tion_ble_vport).pair();
+    entity_category: config
+  ## Переподключение BLE без перезагрузки платы (27.11.2026).
+  ## Нужно, когда линк «залип» (в логе цикл Connection fails 133) или BLE
+  ## забрало приложение Tion на телефоне: гасим BLE-клиент (GATT рвётся)
+  ## и включаем снова — клиент поднимает соединение заново.
+  ## Кнопка есть в панели /app, в штатном вебе и в HA (button.tion_3s_ble_reconnect).
+  - platform: template
+    id: tion_ble_reconnect
+    name: "BLE Reconnect"
+    icon: mdi:bluetooth-refresh
+    on_press:
+      - lambda: |-
+          id(tion_ble_client).set_enabled(false);
+      - delay: 1500ms
+      - lambda: |-
+          id(tion_ble_client).set_enabled(true);
+
+## Кастомный интерфейс: панель управления /app + PWA (manifest, sw, иконка)
+niceui:
+  climate_id: tion_climate
+
+## Локальный кастомный компонент (components/niceui) — панель управления и PWA
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [niceui]
