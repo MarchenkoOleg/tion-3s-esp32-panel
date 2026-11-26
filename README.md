@@ -48,7 +48,7 @@ MAC-адрес бризера в конфиге (`substitutions.tion_mac_address
 ## Быстрый старт
 
 ```bash
-git clone https://github.com/<you>/tion-3s-panel.git
+git clone https://github.com/MarchenkoOleg/tion-3s-esp32-panel.git
 cd tion-3s-panel
 
 cp secrets.yaml.example secrets.yaml    # вписать Wi-Fi, api_key, пароль AP
